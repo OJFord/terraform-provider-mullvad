@@ -27,11 +27,6 @@ var accountSchema = map[string]*schema.Schema{
 		Computed:    true,
 		Type:        schema.TypeBool,
 	},
-	"max_forwarding_ports": {
-		Description: "Maximum number of forwarding ports which may be configured.",
-		Computed:    true,
-		Type:        schema.TypeInt,
-	},
 	"max_wireguard_peers": {
 		Description: "Maximum number of WireGuard peers which may be configured.",
 		Computed:    true,
@@ -58,7 +53,6 @@ func populateAccountResource(d *schema.ResourceData, acc *mullvadapi.Account) {
 	d.Set("expires_at", acc.ExpiryDate)
 	d.Set("is_active", acc.IsActive)
 	d.Set("is_subscription_unpaid", acc.Subscription == nil || acc.Subscription.IsUnpaid)
-	d.Set("max_forwarding_ports", acc.MaxForwardingPorts)
 	d.Set("max_wireguard_peers", acc.MaxWireGuardPeers)
 
 	if acc.Subscription != nil {
