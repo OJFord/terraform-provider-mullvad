@@ -1,27 +1,7 @@
 package mullvadapi
 
-type PortRequest struct {
-	PublicKey       string `json:"pubkey"`
-	CountryCityCode string `json:"city_code"`
-}
-
-type PortRemoveRequest struct {
-	CountryCityCode string `json:"city_code"`
-	Port            int    `json:"port"`
-}
-
-type PortResponse struct {
-	Port int `json:"port"`
-}
-
-type ForwardingPort struct {
-	PortRemoveRequest
-	PublicKey string `json:"wgkey"`
-}
-
 type WireGuardPeer struct {
 	KeyResponse
-	ForwardingPorts []ForwardingPort `json:"city_ports"`
 }
 
 type Subscription struct {
@@ -31,19 +11,15 @@ type Subscription struct {
 }
 
 type Account struct {
-	Token              string           `json:"token"`
-	PrettyToken        string           `json:"pretty_token"`
-	IsActive           bool             `json:"active"`
-	ExpiryDate         string           `json:"expires"`
-	ExpiryUnix         int              `json:"expiry_unix"`
-	_ports             []int            `json:"ports"`
-	ForwardingPorts    []ForwardingPort `json:"city_ports"`
-	MaxForwardingPorts int              `json:"max_ports"`
-	CanAddPorts        bool             `json:"can_add_ports"`
-	WireGuardPeers     []WireGuardPeer  `json:"wg_peers"`
-	MaxWireGuardPeers  int              `json:"max_wg_peers"`
-	CanAddWgPeers      bool             `json:"can_add_wg_peers"`
-	Subscription       *Subscription    `json:"subscription"`
+	Token             string          `json:"token"`
+	PrettyToken       string          `json:"pretty_token"`
+	IsActive          bool            `json:"active"`
+	ExpiryDate        string          `json:"expires"`
+	ExpiryUnix        int             `json:"expiry_unix"`
+	WireGuardPeers    []WireGuardPeer `json:"wg_peers"`
+	MaxWireGuardPeers int             `json:"max_wg_peers"`
+	CanAddWgPeers     bool            `json:"can_add_wg_peers"`
+	Subscription      *Subscription   `json:"subscription"`
 }
 
 type CityResponse struct {
@@ -70,20 +46,15 @@ type KeyPair struct {
 }
 
 type KeyResponse struct {
-	CanAddPorts      bool    `json:"can_add_ports"`
 	Created          string  `json:"created"`
 	KeyPair          KeyPair `json:"key"`
 	IpV4Address      string  `json:"ipv4_address"`
 	IpV6Address      string  `json:"ipv6_address"`
-	Ports            []int   `json:"ports"`
 	WasAppRegistered bool    `json:"app"`
 }
 
 type KeyListResponse struct {
-	Keys            []KeyResponse `json:"keys"`
-	MaxPorts        int           `json:"max_ports"`
-	Ports           []int         `json:"ports"`
-	UnassignedPorts int           `json:"unassigned_ports"`
+	Keys []KeyResponse `json:"keys"`
 }
 
 type RelayResponse struct {

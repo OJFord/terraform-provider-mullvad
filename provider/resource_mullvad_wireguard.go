@@ -29,14 +29,6 @@ func resourceMullvadWireguard() *schema.Resource {
 				Computed:    true,
 				Type:        schema.TypeString,
 			},
-			"ports": {
-				Description: "The ports forwarded for the registered peer.",
-				Computed:    true,
-				Elem: &schema.Schema{
-					Type: schema.TypeInt,
-				},
-				Type: schema.TypeList,
-			},
 			"public_key": {
 				Description: "The public key of the WireGuard peer to register.",
 				ForceNew:    true,
@@ -73,7 +65,6 @@ func resourceMullvadWireguardRead(d *schema.ResourceData, m interface{}) error {
 	d.Set("created", key.Created)
 	d.Set("ipv4_address", key.IpV4Address)
 	d.Set("ipv6_address", key.IpV6Address)
-	d.Set("ports", key.Ports)
 
 	return nil
 }
