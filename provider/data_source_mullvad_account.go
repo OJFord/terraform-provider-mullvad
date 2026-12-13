@@ -1,11 +1,23 @@
 package provider
 
 import (
+	"errors"
+
 	"github.com/OJFord/terraform-provider-mullvad/mullvadapi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 var accountSchema = map[string]*schema.Schema{
+	"account_identifier": {
+		Description: "Mullvad's internal account identifier (not the secret account number).",
+		Computed:    true,
+		Type:        schema.TypeString,
+	},
+	"can_add_devices": {
+		Description: "Whether Mullvad reports that another device can be added.",
+		Computed:    true,
+		Type:        schema.TypeBool,
+	},
 	"expires_at": {
 		Description: "Timestamp (RFC3339) at which the account expires, without new payment.",
 		Computed:    true,
@@ -17,25 +29,15 @@ var accountSchema = map[string]*schema.Schema{
 		Sensitive:   true,
 		Type:        schema.TypeString,
 	},
-	"is_active": {
-		Description: "Whether the Mullvad account is active.",
+	"has_payments": {
+		Description: "Whether Mullvad reports that the account has payments.",
 		Computed:    true,
 		Type:        schema.TypeBool,
 	},
-	"is_subscription_unpaid": {
-		Description: "Whether payment is due on the subscription method (if applicable).",
-		Computed:    true,
-		Type:        schema.TypeBool,
-	},
-	"max_wireguard_peers": {
-		Description: "Maximum number of WireGuard peers which may be configured.",
+	"max_devices": {
+		Description: "Maximum number of devices allowed on the account.",
 		Computed:    true,
 		Type:        schema.TypeInt,
-	},
-	"subscription_method": {
-		Description: "Method used to pay the subscription, if there is one.",
-		Computed:    true,
-		Type:        schema.TypeString,
 	},
 }
 
@@ -48,16 +50,24 @@ func dataSourceMullvadAccount() *schema.Resource {
 	}
 }
 
-func populateAccountResource(d *schema.ResourceData, acc *mullvadapi.Account) {
-	d.SetId(acc.Token)
-	d.Set("expires_at", acc.ExpiryDate)
-	d.Set("is_active", acc.IsActive)
-	d.Set("is_subscription_unpaid", acc.Subscription == nil || acc.Subscription.IsUnpaid)
-	d.Set("max_wireguard_peers", acc.MaxWireGuardPeers)
-
-	if acc.Subscription != nil {
-		d.Set("subscription_method", acc.Subscription.PaymentMethod)
+func populateAccountResource(d *schema.ResourceData, acc *mullvadapi.Account) error {
+	if acc.MaxDevices == nil || acc.CanAddDevices == nil || acc.HasPayments == nil {
+		return errors.New("Mullvad account response is missing device-limit or payment fields")
 	}
+	d.SetId(acc.Number)
+	values := map[string]interface{}{
+		"account_identifier": acc.ID,
+		"expires_at":         acc.Expiry,
+		"max_devices":        *acc.MaxDevices,
+		"can_add_devices":    *acc.CanAddDevices,
+		"has_payments":       *acc.HasPayments,
+	}
+	for name, value := range values {
+		if err := d.Set(name, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func dataSourceMullvadAccountRead(d *schema.ResourceData, m interface{}) error {
@@ -66,6 +76,5 @@ func dataSourceMullvadAccountRead(d *schema.ResourceData, m interface{}) error {
 		return err
 	}
 
-	populateAccountResource(d, acc)
-	return nil
+	return populateAccountResource(d, acc)
 }

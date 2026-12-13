@@ -3,12 +3,11 @@ package provider
 import (
 	"github.com/OJFord/terraform-provider-mullvad/mullvadapi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"log"
 )
 
 func resourceMullvadAccount() *schema.Resource {
 	return &schema.Resource{
-		Description: "Provides access to a Mullvad account. Required if the provider is not configured with an `account_id`.",
+		Description: "Creates or imports a Mullvad account. Destroying this resource removes it from Terraform state but does not delete the account.",
 		Schema:      accountSchema,
 
 		Importer: &schema.ResourceImporter{
@@ -31,21 +30,21 @@ func resourceMullvadAccountCreate(d *schema.ResourceData, m interface{}) error {
 		return err
 	}
 
-	log.Printf("Created %s", acc.Token)
-	populateAccountResource(d, acc)
-	log.Printf("Created %s", d.Id())
-	return nil
+	d.SetId(acc.Number)
+	return resourceMullvadAccountRead(d, m)
 }
 
 func resourceMullvadAccountRead(d *schema.ResourceData, m interface{}) error {
-	acc, err := m.(*mullvadapi.Client).Login(d.Id())
+	client := m.(*mullvadapi.Client)
+	if err := client.SetAccount(d.Id()); err != nil {
+		return err
+	}
+	acc, err := client.GetAccount()
 	if err != nil {
 		return err
 	}
 
-	log.Printf("Reading %s", d.Id())
-	populateAccountResource(d, acc)
-	return nil
+	return populateAccountResource(d, acc)
 }
 
 func resourceMullvadAccountDelete(d *schema.ResourceData, m interface{}) error {

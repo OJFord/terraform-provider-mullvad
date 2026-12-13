@@ -3,12 +3,12 @@
 page_title: "mullvad_account Resource - terraform-provider-mullvad"
 subcategory: ""
 description: |-
-  Provides access to a Mullvad account. Required if the provider is not configured with an account_id.
+  Creates or imports a Mullvad account. Destroying this resource removes it from Terraform state but does not delete the account.
 ---
 
 # mullvad_account (Resource)
 
-Provides access to a Mullvad account. Required if the provider is not configured with an `account_id`.
+Creates or imports a Mullvad account. Destroying this resource removes it from Terraform state but does not delete the account.
 
 ## Example Usage
 
@@ -23,12 +23,12 @@ resource "mullvad_account" "example" {
 
 ### Read-Only
 
+- `account_identifier` (String) Mullvad's internal account identifier (not the secret account number).
+- `can_add_devices` (Boolean) Whether Mullvad reports that another device can be added.
 - `expires_at` (String) Timestamp (RFC3339) at which the account expires, without new payment.
+- `has_payments` (Boolean) Whether Mullvad reports that the account has payments.
 - `id` (String, Sensitive) The (secret) Mullvad account ID.
-- `is_active` (Boolean) Whether the Mullvad account is active.
-- `is_subscription_unpaid` (Boolean) Whether payment is due on the subscription method (if applicable).
-- `max_wireguard_peers` (Number) Maximum number of WireGuard peers which may be configured.
-- `subscription_method` (String) Method used to pay the subscription, if there is one.
+- `max_devices` (Number) Maximum number of devices allowed on the account.
 
 ## Import
 

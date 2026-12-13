@@ -28,9 +28,15 @@ resource "mullvad_wireguard" "my_peer" {
 
 - `public_key` (String) The public key of the WireGuard peer to register.
 
+### Optional
+
+- `hijack_dns` (Boolean) Whether Mullvad should redirect DNS traffic for this device.
+
 ### Read-Only
 
 - `created` (String) The date the peer was registered.
+- `device_id` (String) Mullvad device ID.
 - `id` (String) The ID of this resource.
 - `ipv4_address` (String) The IPv4 address the registered peer may use (its `AllowedIPs` value to Mullvad's peers).
 - `ipv6_address` (String) The IPv6 address the registered peer may use (its `AllowedIPs` value to Mullvad's peers).
+- `name` (String) Mullvad device name.

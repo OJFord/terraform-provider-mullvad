@@ -1,76 +1,138 @@
 package mullvadapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-resty/resty/v2"
-	"log"
 	"net/http"
-	"strings"
+	"sync"
 	"time"
+
+	"github.com/go-resty/resty/v2"
 )
 
 type Client struct {
-	resty.Client
-	AuthToken string
+	http          *resty.Client
+	mu            sync.Mutex
+	accountNumber string
+	token         string
+	expiry        time.Time
 }
 
-func GetClient(account_id string) (*Client, error) {
-	rclient := resty.New().EnableTrace().SetDebug(true)
-	client := Client{
-		*rclient,
-		"",
+func GetClient(accountNumber string) (*Client, error) {
+	return &Client{
+		http:          resty.New().SetBaseURL("https://api.mullvad.net").SetTimeout(30 * time.Second),
+		accountNumber: accountNumber,
+	}, nil
+}
+
+type apiError struct {
+	Status int
+	Code   string
+}
+
+func (e *apiError) Error() string {
+	if e.Code != "" {
+		return fmt.Sprintf("Mullvad API returned HTTP %d (%s)", e.Status, e.Code)
 	}
+	return fmt.Sprintf("Mullvad API returned HTTP %d", e.Status)
+}
 
-	client.SetHostURL("https://api.mullvad.net")
+func responseError(resp *resty.Response) error {
+	var body struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(resp.Body(), &body)
+	return &apiError{Status: resp.StatusCode(), Code: body.Code}
+}
 
-	client.OnRequestLog(func(rl *resty.RequestLog) error {
-		log.Printf("[INFO] Mullvad API request: %s", rl)
-		return nil
-	})
-	client.OnResponseLog(func(rl *resty.ResponseLog) error {
-		log.Printf("[DEBUG] Mullvad API response: %s", rl)
-		return nil
-	})
+// SetAccount selects the account for this client, refusing to silently switch accounts.
+func (c *Client) SetAccount(number string) error {
+	if number == "" {
+		return errors.New("Mullvad account number is required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.accountNumber != "" && c.accountNumber != number {
+		return errors.New("this provider is already configured for a different Mullvad account")
+	}
+	c.accountNumber = number
+	return nil
+}
 
-	if account_id != "" {
-		if _, err := client.Login(account_id); err != nil {
+func (c *Client) AccountNumber() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.accountNumber
+}
+
+func (c *Client) accessToken(invalidate string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.accountNumber == "" {
+		return "", errors.New("Mullvad account number is required; configure account_id or create/import an account first")
+	}
+	if invalidate != "" && c.token == invalidate {
+		c.token = ""
+	}
+	if c.token != "" && time.Now().Add(30*time.Second).Before(c.expiry) {
+		return c.token, nil
+	}
+	var result struct {
+		AccessToken string    `json:"access_token"`
+		Expiry      time.Time `json:"expiry"`
+	}
+	resp, err := c.http.R().SetBody(map[string]string{"account_number": c.accountNumber}).SetResult(&result).Post("/auth/v1/token")
+	if err != nil {
+		return "", fmt.Errorf("request Mullvad access token: %w", err)
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return "", responseError(resp)
+	}
+	if result.AccessToken == "" || !result.Expiry.After(time.Now()) {
+		return "", errors.New("Mullvad API returned an invalid or expired access token")
+	}
+	c.token, c.expiry = result.AccessToken, result.Expiry
+	return c.token, nil
+}
+
+func (c *Client) request(method, path string, body, result interface{}, authenticated bool, expected ...int) (*resty.Response, error) {
+	var token string
+	var err error
+	if authenticated {
+		token, err = c.accessToken("")
+		if err != nil {
 			return nil, err
 		}
 	}
-
-	client.OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
-		if strings.Contains(req.URL, "/accounts/") {
-			// Logging in, auth not required
-			return nil
+	for attempt := 0; attempt < 2; attempt++ {
+		req := c.http.R()
+		if body != nil {
+			req.SetBody(body)
 		}
-		for client.AuthToken == "" {
-			// If the `account_id` is not set on the provider,
-			// but instead comes from a `mullvad_account`,
-			// we need to wait until it's read for login.
-			time.Sleep(1)
+		if result != nil {
+			req.SetResult(result)
 		}
-
-		req.SetHeader("Authorization", "Token "+client.AuthToken)
-		return nil
-	})
-
-	return &client, nil
-}
-
-func (c *Client) Login(account_id string) (*Account, error) {
-	resp, err := c.R().SetResult(LoginResponse{}).Get(fmt.Sprintf("www/accounts/%s/", account_id))
-	if err != nil {
-		return nil, err
+		if authenticated {
+			req.SetAuthToken(token)
+		}
+		resp, err := req.Execute(method, path)
+		if err != nil {
+			return nil, fmt.Errorf("Mullvad API %s %s: %w", method, path, err)
+		}
+		if authenticated && resp.StatusCode() == http.StatusUnauthorized && attempt == 0 {
+			token, err = c.accessToken(token)
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		for _, status := range expected {
+			if resp.StatusCode() == status {
+				return resp, nil
+			}
+		}
+		return resp, responseError(resp)
 	}
-
-	if resp.StatusCode() != http.StatusOK {
-		log.Printf("[ERROR] %s", resp.Status())
-		return nil, errors.New("Authentication failed, check Mullvad account ID")
-	}
-
-	login := resp.Result().(*LoginResponse)
-	c.AuthToken = login.AuthToken
-
-	return &login.Account, nil
+	return nil, errors.New("Mullvad authentication failed after refresh")
 }

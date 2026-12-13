@@ -2,20 +2,27 @@ package mullvadapi
 
 import (
 	"errors"
-	"log"
 	"net/http"
+	"sort"
 )
 
 func (c *Client) ListCities() (*[]CityResponse, error) {
-	resp, err := c.R().SetResult([]CityResponse{}).Get("www/cities/")
+	var response struct {
+		Locations map[string]struct {
+			City string `json:"city"`
+		} `json:"locations"`
+	}
+	_, err := c.request(http.MethodGet, "/app/v1/relays", nil, &response, false, http.StatusOK)
 	if err != nil {
 		return nil, err
 	}
-
-	if resp.StatusCode() != http.StatusOK {
-		log.Printf("[ERROR] %s: %s", resp.Status(), resp.Body())
-		return nil, errors.New("Failed to read available cities")
+	if response.Locations == nil {
+		return nil, errors.New("Mullvad returned an invalid locations list")
 	}
-
-	return resp.Result().(*[]CityResponse), nil
+	cities := make([]CityResponse, 0, len(response.Locations))
+	for code, location := range response.Locations {
+		cities = append(cities, CityResponse{CountryCityCode: code, Name: location.City})
+	}
+	sort.Slice(cities, func(i, j int) bool { return cities[i].CountryCityCode < cities[j].CountryCityCode })
+	return &cities, nil
 }
