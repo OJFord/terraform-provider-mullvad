@@ -3,7 +3,7 @@ module github.com/OJFord/terraform-provider-mullvad
 go 1.26.0
 
 require (
-	github.com/go-resty/resty/v2 v2.17.1
+	github.com/go-resty/resty/v2 v2.17.2
 	github.com/hashicorp/terraform-plugin-docs v0.21.0
 	github.com/hashicorp/terraform-plugin-sdk/v2 v2.41.1
 	github.com/mitchellh/mapstructure v1.5.0
