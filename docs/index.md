@@ -9,6 +9,10 @@ description: |-
 
 The Mullvad provider is used to interact with the resources supported by [Mullvad](https://mullvad.net). The provider needs to be configured with the proper credentials before it can be used.
 
+Public relay and city lookups do not require credentials. Account and device operations require an account number, configured on the provider or supplied by creating or importing a `mullvad_account` resource first. Use a separate provider configuration for each account; when creating an account, leave `account_id` unset. Resources that use a newly created account must explicitly depend on it.
+
+~> **Migration:** Account subscription details and active status are no longer available from the app API and have been removed; use `max_devices` instead of `max_wireguard_peers`. Account IDs remain account numbers and existing WireGuard resource IDs remain public keys. Existing WireGuard devices are located by public key and their device IDs are recorded on refresh.
+
 ~> **Note:** The Mullvad API is **not** publicly documented nor versioned; so is subject to change without warning, including the possibility of requiring breaking changes to the Terraform API in order to support changes to Mullvad's. My temptation is to fix these in *minor* version updates, so that users are immediately aware of the problem and forced to make the necessary changes (unless perhaps it only affects a particular resource or two) - rather than continue to (try to) use the old version which may behave strangely or not work at all. If you have strong feelings on how to version a package with a third-party dependency that may experience breaking changes without warning, please discuss it on GitHub, suggestions welcome!
 
 ## Example Usage
@@ -24,4 +28,4 @@ provider "mullvad" {
 
 ### Optional
 
-- `account_id` (String, Sensitive) Secret account ID used to authenticate with the API. (Required if `mullvad_account` resource is not used.)
+- `account_id` (String, Sensitive) Secret account number used to authenticate with the API. Required for account and device operations unless a `mullvad_account` resource creates or imports an account. Public relay and city data do not require an account. Use a separate provider configuration for each account.

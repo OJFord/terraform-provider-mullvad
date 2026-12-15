@@ -1,64 +1,32 @@
 package mullvadapi
 
-type WireGuardPeer struct {
-	KeyResponse
-}
-
-type Subscription struct {
-	PaymentMethod string `json:"method"`
-	Status        string `json:"string"`
-	IsUnpaid      bool   `json:"unpaid"`
-}
-
 type Account struct {
-	Token             string          `json:"token"`
-	PrettyToken       string          `json:"pretty_token"`
-	IsActive          bool            `json:"active"`
-	ExpiryDate        string          `json:"expires"`
-	ExpiryUnix        int             `json:"expiry_unix"`
-	WireGuardPeers    []WireGuardPeer `json:"wg_peers"`
-	MaxWireGuardPeers int             `json:"max_wg_peers"`
-	CanAddWgPeers     bool            `json:"can_add_wg_peers"`
-	Subscription      *Subscription   `json:"subscription"`
+	ID            string
+	Number        string
+	Expiry        string
+	MaxDevices    *int
+	CanAddDevices *bool
+	HasPayments   *bool
 }
 
 type CityResponse struct {
-	CountryCityCode string `json:"code"`
-	Name            string `json:"name"`
+	CountryCityCode string
+	Name            string
 }
 
-type MeResponse struct {
-	Account Account
-}
-
-type LoginResponse struct {
-	Account   Account `json:"account"`
-	AuthToken string  `json:"auth_token"`
-}
-
-type KeyRequest struct {
-	PublicKey string `json:"pubkey"`
-}
-
-type KeyPair struct {
-	PublicKey  string `json:"public"`
-	PrivateKey string `json:"private"`
-}
-
-type KeyResponse struct {
-	Created          string  `json:"created"`
-	KeyPair          KeyPair `json:"key"`
-	IpV4Address      string  `json:"ipv4_address"`
-	IpV6Address      string  `json:"ipv6_address"`
-	WasAppRegistered bool    `json:"app"`
-}
-
-type KeyListResponse struct {
-	Keys []KeyResponse `json:"keys"`
+type Device struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	PublicKey   string `json:"pubkey"`
+	IPv4Address string `json:"ipv4_address"`
+	IPv6Address string `json:"ipv6_address"`
+	HijackDNS   bool   `json:"hijack_dns"`
+	Created     string `json:"created"`
 }
 
 type RelayResponse struct {
 	HostName       string   `json:"hostname" mapstructure:"hostname"`
+	FQDN           string   `json:"fqdn" mapstructure:"-"`
 	CountryCode    string   `json:"country_code" mapstructure:"country_code"`
 	CountryName    string   `json:"country_name" mapstructure:"country_name"`
 	CityCode       string   `json:"city_code" mapstructure:"city_code"`

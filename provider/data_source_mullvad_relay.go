@@ -1,11 +1,9 @@
 package provider
 
 import (
-	"errors"
 	"github.com/OJFord/terraform-provider-mullvad/mullvadapi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/mitchellh/mapstructure"
-	"log"
 )
 
 func dataSourceMullvadRelay() *schema.Resource {
@@ -147,15 +145,12 @@ func dataSourceMullvadRelay() *schema.Resource {
 }
 
 func dataSourceMullvadRelayRead(d *schema.ResourceData, m interface{}) error {
-	filters, ok := d.GetOk("filter")
-	if !ok {
-		return errors.New("Failed read filters")
-	}
+	filters := d.Get("filter").(*schema.Set)
 
 	var city_name string
 	var country_code string
 	var kind = "all"
-	for _, f := range filters.(*schema.Set).List() {
+	for _, f := range filters.List() {
 		filter := f.(map[string]interface{})
 
 		if f, exists := filter["city_name"]; exists {
@@ -167,7 +162,9 @@ func dataSourceMullvadRelayRead(d *schema.ResourceData, m interface{}) error {
 		}
 
 		if f, exists := filter["type"]; exists {
-			kind = f.(string)
+			if f.(string) != "" {
+				kind = f.(string)
+			}
 		}
 	}
 
@@ -178,19 +175,17 @@ func dataSourceMullvadRelayRead(d *schema.ResourceData, m interface{}) error {
 
 	matching := make([]map[string]interface{}, 0)
 	for _, relay := range *relays {
-		log.Printf("[INFO] Checking filter against %s", relay.HostName)
-
 		if (city_name == "" || relay.CityName == city_name) && (country_code == "" || relay.CountryCode == country_code) {
-			log.Printf("[INFO] Match found: %s", relay.HostName)
 			m := make(map[string]interface{})
-			mapstructure.Decode(relay, &m)
-			m["hostname"] = m["hostname"].(string) + ".mullvad.net"
+			if err := mapstructure.Decode(relay, &m); err != nil {
+				return err
+			}
+			m["hostname"] = relay.FQDN
 
 			matching = append(matching, m)
 		}
 	}
 
-	d.SetId(filters.(*schema.Set).GoString())
-	d.Set("relays", matching)
-	return nil
+	d.SetId(filters.GoString())
+	return d.Set("relays", matching)
 }

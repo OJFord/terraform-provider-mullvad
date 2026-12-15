@@ -2,21 +2,26 @@ package mullvadapi
 
 import (
 	"errors"
-	"fmt"
-	"log"
 	"net/http"
 )
 
 func (c *Client) ListRelays(kind string) (*[]RelayResponse, error) {
-	resp, err := c.R().SetResult([]RelayResponse{}).Get(fmt.Sprintf("www/relays/%s/", kind))
+	var all []RelayResponse
+	_, err := c.request(http.MethodGet, "/www/relays/all", nil, &all, false, http.StatusOK)
 	if err != nil {
 		return nil, err
 	}
-
-	if resp.StatusCode() != http.StatusOK {
-		log.Printf("[ERROR] %s: %s", resp.Status(), resp.Body())
-		return nil, errors.New("Failed to read available relays")
+	if all == nil {
+		return nil, errors.New("Mullvad returned an invalid relay list")
 	}
-
-	return resp.Result().(*[]RelayResponse), nil
+	if kind == "" || kind == "all" {
+		return &all, nil
+	}
+	filtered := make([]RelayResponse, 0)
+	for _, relay := range all {
+		if relay.Type == kind {
+			filtered = append(filtered, relay)
+		}
+	}
+	return &filtered, nil
 }

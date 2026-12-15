@@ -1,6 +1,9 @@
 package provider
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/OJFord/terraform-provider-mullvad/mullvadapi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
@@ -35,6 +38,22 @@ func resourceMullvadWireguard() *schema.Resource {
 				Required:    true,
 				Type:        schema.TypeString,
 			},
+			"device_id": {
+				Description: "Mullvad device ID.",
+				Computed:    true,
+				Type:        schema.TypeString,
+			},
+			"name": {
+				Description: "Mullvad device name.",
+				Computed:    true,
+				Type:        schema.TypeString,
+			},
+			"hijack_dns": {
+				Description: "Whether Mullvad should redirect DNS traffic for this device.",
+				Optional:    true,
+				ForceNew:    true,
+				Type:        schema.TypeBool,
+			},
 		},
 	}
 }
@@ -42,19 +61,26 @@ func resourceMullvadWireguard() *schema.Resource {
 func resourceMullvadWireguardCreate(d *schema.ResourceData, m interface{}) error {
 	pubkey := d.Get("public_key").(string)
 
-	err := m.(*mullvadapi.Client).AddWireGuardKey(pubkey)
+	device, err := m.(*mullvadapi.Client).AddWireGuardKey(pubkey, d.Get("hijack_dns").(bool))
 	if err != nil {
 		return err
 	}
 
 	d.SetId(pubkey)
-	return resourceMullvadWireguardRead(d, m)
+	return populateWireGuardResource(d, device)
 }
 
 func resourceMullvadWireguardRead(d *schema.ResourceData, m interface{}) error {
-	key, err := m.(*mullvadapi.Client).GetWireGuardKey(d.Get("public_key").(string))
+	client := m.(*mullvadapi.Client)
+	var key *mullvadapi.Device
+	var err error
+	if id := d.Get("device_id").(string); id != "" {
+		key, err = client.GetDevice(id)
+	} else {
+		key, err = client.GetWireGuardKey(d.Get("public_key").(string))
+	}
 	if err != nil {
-		if err == mullvadapi.ErrKeyNotFound {
+		if errors.Is(err, mullvadapi.ErrKeyNotFound) {
 			d.SetId("")
 			return nil
 		}
@@ -62,13 +88,43 @@ func resourceMullvadWireguardRead(d *schema.ResourceData, m interface{}) error {
 		return err
 	}
 
-	d.Set("created", key.Created)
-	d.Set("ipv4_address", key.IpV4Address)
-	d.Set("ipv6_address", key.IpV6Address)
+	if key.PublicKey != d.Get("public_key").(string) {
+		return fmt.Errorf("Mullvad device %s has a different public key; refusing to discard its state", key.ID)
+	}
+	return populateWireGuardResource(d, key)
+}
 
+func populateWireGuardResource(d *schema.ResourceData, key *mullvadapi.Device) error {
+	for name, value := range map[string]interface{}{
+		"created":      key.Created,
+		"ipv4_address": key.IPv4Address,
+		"ipv6_address": key.IPv6Address,
+		"device_id":    key.ID,
+		"name":         key.Name,
+		"hijack_dns":   key.HijackDNS,
+	} {
+		if err := d.Set(name, value); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func resourceMullvadWireguardDelete(d *schema.ResourceData, m interface{}) error {
-	return m.(*mullvadapi.Client).RevokeWireGuardKey(d.Get("public_key").(string))
+	client := m.(*mullvadapi.Client)
+	publicKey := d.Get("public_key").(string)
+	if id := d.Get("device_id").(string); id != "" {
+		device, err := client.GetDevice(id)
+		if errors.Is(err, mullvadapi.ErrKeyNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if device.PublicKey != publicKey {
+			return fmt.Errorf("Mullvad device %s has a different public key; refusing to delete it", id)
+		}
+		return client.RevokeDevice(id)
+	}
+	return client.RevokeWireGuardKey(publicKey)
 }

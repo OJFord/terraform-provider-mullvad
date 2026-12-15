@@ -3,9 +3,10 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/OJFord/terraform-provider-mullvad/mullvadapi"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"strings"
 )
 
 func dataSourceMullvadCity() *schema.Resource {
@@ -45,10 +46,14 @@ func dataSourceMullvadCityRead(d *schema.ResourceData, m interface{}) error {
 	for _, city := range *cities {
 		if city.Name == d.Get("name").(string) {
 			d.SetId(city.CountryCityCode)
-			codes := strings.Split(city.CountryCityCode, "-")
-			d.Set("country_code", codes[0])
-			d.Set("city_code", codes[1])
-			return nil
+			codes := strings.SplitN(city.CountryCityCode, "-", 2)
+			if len(codes) != 2 {
+				return fmt.Errorf("invalid Mullvad location code %q", city.CountryCityCode)
+			}
+			if err := d.Set("country_code", codes[0]); err != nil {
+				return err
+			}
+			return d.Set("city_code", codes[1])
 		}
 	}
 
